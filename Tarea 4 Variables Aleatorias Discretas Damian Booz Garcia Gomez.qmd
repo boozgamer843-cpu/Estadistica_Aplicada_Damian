@@ -1,0 +1,415 @@
+---
+title: "Tarea 4: Variables Aleatorias Discretas"
+subtitle: "Licenciatura en Economía Industrial"
+author: "Damian Booz García Gómez"
+date: today
+format: 
+  html:
+    toc: true
+    theme: cosmo
+    code-fold: true
+lang: es
+---
+```{r}
+#| label: setup
+#| include: false
+library(tidyverse)
+library(knitr)
+theme_set(theme_minimal())
+
+# TCL: histograma de medias vs. curva normal teórica
+graf_tcl <- function(medias, mu, sd_m, titulo) {
+  tibble(m = medias) |>
+    ggplot(aes(m)) +
+    geom_histogram(aes(y = after_stat(density)), bins = 30,
+                   fill = "steelblue", color = "white", alpha = .7) +
+    stat_function(fun = dnorm, args = list(mean = mu, sd = sd_m),
+                  color = "red", linewidth = 1) +
+    labs(title = titulo, x = "Media muestral", y = "Densidad")
+}
+
+# Frecuencias relativas observadas vs. PMF teórica
+comparar_pmf <- function(sim, soporte, pmf) {
+  tibble(x = soporte,
+         Observada = as.vector(table(factor(sim, levels = soporte))) / length(sim),
+         Teórica = pmf)
+}
+
+graf_pmf <- function(df, titulo) {
+  df |>
+    pivot_longer(-x, names_to = "Tipo", values_to = "prob") |>
+    ggplot(aes(x, prob, fill = Tipo)) +
+    geom_col(position = "dodge", alpha = .8) +
+    labs(title = titulo, x = "x", y = "Probabilidad")
+}
+```
+
+# Capítulo 1: Uniforme discreta
+
+## (a) Simulación
+
+```{r}
+#| label: unif-a
+set.seed(123)
+n <- 500
+x <- sample(0:4, n, replace = TRUE)
+df <- comparar_pmf(x, 0:4, rep(1/5, 5))
+
+df |> kable(digits = 3, caption = "Frecuencias observadas vs. teóricas")
+graf_pmf(df, "Uniforme discreta en {0,...,4}: n = 500")
+```
+Al simular 500 extracciones equiprobables en $\{0, 1, 2, 3, 4\}$, las frecuencias relativas observadas se mantienen muy próximas a la probabilidad teórica de $0.20$ para cada resultado. Las ligeras variaciones entre barras responden al error muestral propio de una muestra finita y tienden a desaparecer conforme aumenta el número de repeticiones.
+## (b) Teorema del Límite Central
+
+```{r}
+#| label: unif-b
+set.seed(123)
+k <- 1000; n <- 50
+mu <- 5.5; sigma <- sqrt((10^2 - 1) / 12)
+
+medias <- replicate(k, mean(sample(1:10, n, replace = TRUE)))
+graf_tcl(medias, mu, sigma / sqrt(n), "TCL: Uniforme discreta {1,...,10}")
+```
+Aunque la distribución uniforme original es completamente plana (sin concentración central), al promediar $k = 1000$ muestras de tamaño $n = 50$, el histograma de las medias muestrales adopta la forma simétrica de campana centrada en $\mu = 5.5$ con desviación estándar $\sigma / \sqrt{50} \approx 0.406$, confirmando empíricamente el Teorema Central del Límite.
+# Capítulo 2: Binomial
+
+## (a) Bin(20, 0.85)
+
+```{r}
+#| label: binom-a
+set.seed(123)
+n <- 20; p <- 0.85
+x <- 0:n
+f <- tibble(x = x, fx = dbinom(x, n, p))
+
+ggplot(f, aes(x, fx)) +
+  geom_col(fill = "steelblue") +
+  labs(title = "f(x), X ~ Bin(20, 0.85)", y = "f(x)")
+
+sim <- rbinom(1000, n, p)
+tibble(Medida = c("E(X)", "Var(X)", "σ"),
+       Teórico = c(n * p, n * p * (1 - p), sqrt(n * p * (1 - p))),
+       Simulado = c(mean(sim), var(sim), sd(sim))) |>
+  kable(digits = 4)
+
+df <- comparar_pmf(sim, x, f$fx)
+graf_pmf(df, "Simulación (1000) vs. teórico")
+```
+Para $X \sim \text{Bin}(20, 0.85)$, la distribución presenta un marcado sesgo a la izquierda debido a la alta probabilidad de éxito ($p = 0.85$), concentrando la mayor masa de probabilidad entre 16 y 19 aciertos. Los valores obtenidos en los 1,000 experimentos simulados reproducen con alta precisión los parámetros teóricos ($E(X) = 17$, $\text{Var}(X) = 2.55$ y $\sigma \approx 1.5969$).
+
+## (b) Suma de binomiales independientes
+
+```{r}
+#| label: binom-b
+set.seed(123)
+N <- 10000
+X <- rbinom(N, 10, 0.4)
+Y <- rbinom(N, 15, 0.4)
+S <- X + Y
+
+df <- comparar_pmf(S, 0:25, dbinom(0:25, 25, 0.4))
+graf_pmf(df, "X + Y vs. Bin(25, 0.4)")
+tibble(Medida = c("Media", "Varianza"),
+       `X+Y simulada` = c(mean(S), var(S)),
+       `Bin(25, 0.4)` = c(25 * 0.4, 25 * 0.4 * 0.6)) |>
+  kable(digits = 3)
+```
+La suma de dos variables binomiales independientes con el mismo parámetro de éxito ($p = 0.4$) genera una distribución empírica prácticamente idéntica a la de una $\text{Bin}(25, 0.4)$, tanto en su perfil gráfico como en su media ($10$) y varianza ($6$), comprobando la propiedad aditiva de la distribución binomial.
+
+## (c) Aproximación normal
+
+```{r}
+#| label: binom-c
+n <- 100; p <- 0.3
+tibble(Condición = c("np ≥ 5", "n(1-p) ≥ 5"),
+       Valor = c(n * p, n * (1 - p)),
+       Cumple = c(n * p >= 5, n * (1 - p) >= 5)) |>
+  kable()
+
+tibble(x = 0:n, fx = dbinom(x, n, p)) |>
+  ggplot(aes(x, fx)) +
+  geom_col(fill = "steelblue", alpha = .7) +
+  stat_function(fun = dnorm, args = list(mean = n * p, sd = sqrt(n * p * (1 - p))),
+                color = "red", linewidth = 1) +
+  xlim(10, 50) +
+  labs(title = "Bin(100, 0.3) vs. Normal(30, 21)", y = "Densidad / f(x)")
+```
+Dado que se cumplen holgadamente ambas condiciones ($np = 30 \geq 5$ y $n(1-p) = 70 \geq 5$), la curva de densidad normal $N(30, 21)$ se superpone de manera casi exacta sobre las barras de probabilidad de $\text{Bin}(100, 0.3)$, validando el uso de la aproximación normal para muestras grandes.
+
+## (d) TCL
+
+```{r}
+#| label: binom-d
+set.seed(123)
+k <- 1000; n <- 30
+medias <- replicate(k, mean(rbinom(n, 10, 0.7)))
+graf_tcl(medias, 10 * 0.7, sqrt(10 * 0.7 * 0.3 / n), "TCL: Bin(10, 0.7)")
+```
+El histograma de las 1,000 medias muestrales de tamaño $n = 30$ provenientes de $\text{Bin}(10, 0.7)$ se ajusta estrechamente a la densidad normal teórica centrada en $\mu = 7$ con error estándar $\sqrt{2.1 / 30} \approx 0.2646$.
+
+# Capítulo 3: Geométrica
+
+## (a) p = 0.02
+
+```{r}
+#| label: geom-a
+set.seed(123)
+p <- 0.02
+x <- 0:250
+d <- tibble(x = x, fx = dgeom(x, p), Fx = pgeom(x, p))
+
+ggplot(d, aes(x, fx)) + geom_col(fill = "steelblue") +
+  labs(title = "f(x) geométrica, p = 0.02", y = "f(x)")
+ggplot(d, aes(x, Fx)) + geom_step(color = "steelblue", linewidth = 1) +
+  labs(title = "F(x) geométrica, p = 0.02", y = "F(x)")
+
+sim <- rgeom(10000, p)
+tibble(Medida = c("Media", "Varianza", "Desv. estándar"),
+       Teórico = c((1 - p) / p, (1 - p) / p^2, sqrt(1 - p) / p),
+       Simulado = c(mean(sim), var(sim), sd(sim))) |>
+  kable(digits = 3)
+
+df <- comparar_pmf(sim, x, d$fx)
+graf_pmf(df, "Simulación (10,000) vs. teórico")
+```
+Con una probabilidad de fallo de $p = 0.02$, la función de probabilidad $f(x)$ decrece geométricamente a partir de $x = 0$, mientras que $F(x)$ muestra un crecimiento cóncavo lento hacia 1. En promedio se requieren $E(X) = 49$ inspecciones sin defecto antes de encontrar la primera pieza defectuosa, con una dispersión elevada ($\sigma \approx 49.497$), valores que coinciden con los de la simulación de 10,000 ensayos.
+
+```{r}
+#| label: geom-memoria
+# P(X >= k) = pgeom(k - 1, p, lower.tail = FALSE)
+s <- 20; t <- 30
+sf <- function(k) pgeom(k - 1, p, lower.tail = FALSE)
+
+tibble(Medida = c("P(X ≥ s+t | X ≥ s)", "P(X ≥ t)"),
+       Teórico = c(sf(s + t) / sf(s), sf(t)),
+       Simulado = c(mean(sim >= s + t) / mean(sim >= s), mean(sim >= t))) |>
+  kable(digits = 5)
+```
+Los resultados numéricos y simulados confirman que $P(X \geq 50 \mid X \geq 20) = P(X \geq 30) \approx 0.54548$. Esto demuestra la propiedad de pérdida de memoria: el hecho de haber inspeccionado 20 piezas sin hallar defectos no altera la probabilidad de tener que revisar al menos 30 piezas adicionales.
+
+## (b) TCL
+
+```{r}
+#| label: geom-b
+set.seed(123)
+k <- 1000; n <- 50; p <- 0.25
+medias <- replicate(k, mean(rgeom(n, p)))
+graf_tcl(medias, (1 - p) / p, sqrt((1 - p) / p^2 / n), "TCL: Geométrica, p = 0.25")
+```
+A pesar de que la distribución geométrica original con $p = 0.25$ tiene una cola derecha muy pronunciada, el promedio de muestras de tamaño $n = 50$ elimina la asimetría y converge hacia una distribución normal centrada en $\mu = 3$ con desviación estándar $\sqrt{12 / 50} \approx 0.4899$.
+
+# Capítulo 4: Binomial Negativa
+
+## (a) Función de comparación
+
+```{r}
+#| label: nbinom-a
+comparar_binneg <- function(r, p, n_sim) {
+  set.seed(123)
+  sim_geom <- replicate(n_sim, sum(rgeom(r, p)))
+  sim_nb <- rnbinom(n_sim, size = r, prob = p)
+  x <- 0:max(sim_geom, sim_nb)
+
+  df <- tibble(x = x,
+               `Suma de geométricas` = as.vector(table(factor(sim_geom, levels = x))) / n_sim,
+               `rnbinom` = as.vector(table(factor(sim_nb, levels = x))) / n_sim,
+               Teórica = dnbinom(x, size = r, prob = p))
+
+  df |>
+    select(-Teórica) |>
+    pivot_longer(-x, names_to = "Simulación", values_to = "prob") |>
+    ggplot(aes(x, prob, fill = Simulación)) +
+    geom_col(position = "dodge", alpha = .7) +
+    geom_line(data = df, aes(x, Teórica), inherit.aes = FALSE,
+              color = "red", linewidth = 1) +
+    labs(title = paste0("Suma de ", r, " geométricas vs. Binomial Negativa (r = ", r,
+                        ", p = ", p, ")"),
+         subtitle = "Línea roja: PMF teórica", x = "x", y = "Probabilidad")
+}
+
+comparar_binneg(r = 5, p = 0.4, n_sim = 10000)
+```
+El gráfico comparativo muestra que las barras generadas al sumar $r = 5$ variables geométricas independientes con $p = 0.4$ coinciden tanto con la simulación directa de rnbinom como con la función de masa teórica (línea roja), verificando que la binomial negativa modela el tiempo de espera acumulado hasta el $r$-ésimo éxito.
+
+## (b) TCL
+
+```{r}
+#| label: nbinom-b
+set.seed(123)
+k <- 1000; n <- 50; r <- 5; p <- 0.4
+medias <- replicate(k, mean(rnbinom(n, size = r, prob = p)))
+graf_tcl(medias, r * (1 - p) / p, sqrt(r * (1 - p) / p^2 / n),
+         "TCL: Binomial Negativa (r = 5, p = 0.4)")
+```
+La distribución de las 1,000 medias muestrales de tamaño $n = 50$ para $\text{BinNeg}(5, 0.4)$ sigue fielmente la campana normal centrada en $\mu = 7.5$ y desviación estándar $\sqrt{18.75 / 50} \approx 0.6124$, cumpliendo el Teorema Central del Límite.
+
+# Capítulo 5: Distribución Hipergeométrica
+
+## Definición
+
+Una población de tamaño $N$ contiene $K$ elementos de interés. Se extraen $n$ elementos **sin reemplazo** y $X$ es el número de elementos de interés en la muestra. Se escribe $X \sim \text{Hipergeométrica}(N, K, n)$, con soporte $\max(0, n-(N-K)) \le x \le \min(n, K)$.
+
+## Función de masa de probabilidad
+
+$$
+f(x) = P(X = x) = \frac{\binom{K}{x}\binom{N-K}{n-x}}{\binom{N}{n}}
+$$
+
+## Media y varianza
+
+$$
+E(X) = n\frac{K}{N}, \qquad
+\text{Var}(X) = n\frac{K}{N}\left(1-\frac{K}{N}\right)\frac{N-n}{N-1}
+$$
+
+El factor $\frac{N-n}{N-1}$ es la corrección por población finita.
+
+```{r}
+#| label: hyper-momentos
+hyper_momentos <- function(N, K, n) {
+  c(Media = n * K / N,
+    Varianza = n * K / N * (1 - K / N) * (N - n) / (N - 1))
+}
+hyper_momentos(N = 50, K = 15, n = 10) |> kable(digits = 4, col.names = "N=50, K=15, n=10")
+```
+
+## Gráficos variando parámetros
+
+En R, `dhyper(x, m = K, n = N - K, k = n)`.
+
+```{r}
+#| label: hyper-graf
+#| fig-height: 8
+hyper_df <- function(N, K, n, grupo) {
+  tibble(x = 0:n, fx = dhyper(x, K, N - K, n),
+         grupo = grupo, etiqueta = paste0("N=", N, ", K=", K, ", n=", n)) |>
+    filter(fx > 0)
+}
+
+bind_rows(
+  pmap_dfr(list(N = c(50, 100, 500), K = 20, n = 10, grupo = "Variando N"), hyper_df),
+  pmap_dfr(list(N = 100, K = c(10, 30, 60), n = 20, grupo = "Variando K"), hyper_df),
+  pmap_dfr(list(N = 100, K = 30, n = c(5, 20, 50), grupo = "Variando n"), hyper_df)
+) |>
+  ggplot(aes(x, fx)) +
+  geom_col(fill = "steelblue") +
+  facet_wrap(grupo ~ etiqueta, scales = "free", ncol = 3) +
+  labs(title = "Distribución hipergeométrica", y = "f(x)")
+```
+Al aumentar el tamaño poblacional $N$ manteniendo fijos $K$ y $n$, la dispersión crece ligeramente y la distribución se aproxima al comportamiento binomial al perder peso el muestreo sin reemplazo. Por su parte, incrementar $K$ o el tamaño de muestra $n$ desplaza la distribución hacia la derecha al elevar el número esperado de éxitos en la extracción.
+
+## Ejemplo simulado
+
+Lote de $N=50$ piezas con $K=15$ defectuosas; se inspeccionan $n=10$ sin reemplazo.
+
+```{r}
+#| label: hyper-sim
+set.seed(123)
+N <- 50; K <- 15; n <- 10
+sim <- rhyper(10000, m = K, n = N - K, k = n)
+teo <- hyper_momentos(N, K, n)
+
+tibble(Medida = c("Media", "Varianza"),
+       Teórico = unname(teo),
+       Simulado = c(mean(sim), var(sim))) |>
+  kable(digits = 4)
+
+x <- 0:n
+df <- comparar_pmf(sim, x, dhyper(x, K, N - K, n))
+df |> kable(digits = 4)
+graf_pmf(df, "Hipergeométrica(50, 15, 10): 10,000 ensayos vs. teórico")
+```
+En un lote de $N = 50$ piezas con $K = 15$ defectuosas, al extraer $n = 10$ sin reemplazo se espera encontrar en promedio $E(X) = 3$ piezas defectuosas con una varianza de $1.7143$. Las frecuencias relativas de los 10,000 ensayos simulados replican con mínima desviación las probabilidades teóricas exactas.
+
+## Verificación del TCL
+
+```{r}
+#| label: hyper-tcl
+set.seed(123)
+k <- 1000; m <- 50   # k muestras de tamaño m
+medias <- replicate(k, mean(rhyper(m, K, N - K, n)))
+graf_tcl(medias, teo["Media"], sqrt(teo["Varianza"] / m),
+         "TCL: Hipergeométrica(50, 15, 10)")
+```
+Al promediar $k = 1000$ muestras de tamaño $m = 50$ extraídas de la distribución $\text{Hipergeométrica}(50, 15, 10)$, las medias muestrales se distribuyen de forma normal alrededor de $\mu = 3$ con error estándar $\sqrt{1.7143 / 50} \approx 0.1852$.
+
+# Capítulo 6: Poisson
+
+## (a) TCL para $\lambda = 7$
+
+```{r}
+#| label: pois-a
+set.seed(123)
+k <- 1000; n <- 50; lambda <- 7
+medias <- replicate(k, mean(rpois(n, lambda)))
+graf_tcl(medias, lambda, sqrt(lambda / n), "TCL: Poisson(7)")
+```
+Para $\text{Poisson}(\lambda = 7)$, las 1,000 medias de muestras de tamaño $n = 50$ se agrupan simétricamente en torno a $\mu = 7$ con desviación estándar $\sqrt{7 / 50} \approx 0.3742$, ajustándose a la curva normal teórica.
+
+## (b) Suma de Poisson independientes
+
+```{r}
+#| label: pois-b
+suma_poisson <- function(lambdas, n_sim = 10000) {
+  S <- rowSums(sapply(lambdas, \(l) rpois(n_sim, l)))
+  lt <- sum(lambdas)
+  x <- 0:max(S)
+  df <- comparar_pmf(S, x, dpois(x, lt))
+  print(tibble(Medida = c("Media", "Varianza"),
+               Simulada = c(mean(S), var(S)),
+               Teórica = c(lt, lt)) |> kable(digits = 3))
+  graf_pmf(df, paste0("Suma de ", length(lambdas), " Poisson vs. Poisson(", lt, ")"))
+}
+
+set.seed(123)
+suma_poisson(c(3.5, 2.8))
+```
+
+```{r}
+#| label: pois-b4
+set.seed(123)
+suma_poisson(c(3.5, 2.8, 4.1, 1.6))
+```
+Tanto en la suma de dos variables independientes ($\lambda_1 + \lambda_2 = 6.3$) como en la extensión a cuatro variables ($\lambda_{\text{total}} = 12$), las frecuencias simuladas y sus momentos (media igual a la varianza) coinciden con los de una única variable de Poisson con parámetro igual a la suma de las tasas individuales.
+
+## (c) Inventarios, $D \sim \text{Poisson}(8)$
+
+```{r}
+#| label: pois-c
+lambda <- 8
+
+# P(D > 12)
+tibble(Medida = "P(D > 12)", Valor = ppois(12, lambda, lower.tail = FALSE)) |>
+  kable(digits = 5)
+
+# Mínimo Q con P(D > Q) < 0.05
+tibble(Q = 0:40, `P(D > Q)` = ppois(Q, lambda, lower.tail = FALSE)) |>
+  filter(`P(D > Q)` < 0.05) |>
+  slice(1) |>
+  kable(digits = 5, caption = "Mínimo Q tal que P(D > Q) < 0.05")
+```
+
+```{r}
+#| label: pois-costo
+# Supuesto: adquisición = $10 por unidad comprada (10·Q)
+c_adq <- 10; c_man <- 2; c_pen <- 15
+d <- 0:100
+
+costo_esperado <- function(Q) {
+  sum(dpois(d, lambda) *
+        (c_adq * Q + c_man * pmax(Q - d, 0) + c_pen * pmax(d - Q, 0)))
+}
+
+costos <- tibble(Q = 0:30) |> mutate(Costo = map_dbl(Q, costo_esperado))
+opt <- costos |> slice_min(Costo, n = 1)
+
+opt |> kable(digits = 3, caption = "Q óptimo")
+
+ggplot(costos, aes(Q, Costo)) +
+  geom_line(color = "steelblue", linewidth = 1) +
+  geom_point(data = opt, color = "red", size = 3) +
+  labs(title = "Costo esperado diario vs. Q", y = "Costo esperado ($)")
+```
+Con una demanda diaria $D \sim \text{Poisson}(8)$, mantener 12 unidades implica una probabilidad de desabasto de $P(D > 12) \approx 0.0638$ ($6.38\%$), por lo que se requieren al menos 13 unidades para que el riesgo de agotarse sea menor al $5\%$ ($P(D > 13) \approx 0.0342$). Al incorporar la estructura de costos ($10$ de adquisición, $2$ por inventario sobrante y $15$ por venta perdida), la curva de costo esperado alcanza su mínimo en $Q^* = 7$ unidades (con un costo diario esperado de $\$115.63$), punto donde se equilibra el costo marginal de mantener inventario frente a la penalización por demanda insatisfecha.
+
+Conclusión GeneralA través de las simulaciones y cálculos desarrollados se verificaron de forma empírica las propiedades estructurales de las principales distribuciones discretas: la equiprobabilidad de la uniforme, la aditividad en los modelos binomial y de Poisson, la pérdida de memoria en la distribución geométrica, su relación con la binomial negativa y el efecto del muestreo sin reemplazo en la hipergeométrica. Asimismo, en todos los casos se comprobó que el promedio de muestras suficientemente grandes ($n \geq 30$) converge hacia una distribución normal conforme al Teorema Central del Límite, independientemente del sesgo de la distribución de origen. Finalmente, la aplicación de Poisson al control de inventarios ilustra cómo estos modelos permiten cuantificar el riesgo operativo y determinar políticas óptimas bajo incertidumbre.
