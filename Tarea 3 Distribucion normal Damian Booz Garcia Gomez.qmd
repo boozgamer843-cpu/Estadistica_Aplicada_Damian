@@ -1,0 +1,216 @@
+---
+title: "Distribución Normal Tarea 3, Respuestas de los Ejercicios"
+author: "Booz"
+lang: es
+format:
+  html:
+    toc: true
+    toc-depth: 3
+    code-fold: true
+    df-print: paged
+    theme: cosmo
+---
+
+```{r setup, include=FALSE}
+library(ggplot2)
+library(dplyr)
+set.seed(2026)
+```
+
+**Idea general:** en todos los ejercicios se usan tres funciones de R que conviene tener claras:
+
+- `pnorm(x, mu, sigma)` → probabilidad **hacia la izquierda** de $x$, $P(X \le x)$.
+- `qnorm(p, mu, sigma)` → el valor $x$ que deja a la izquierda una probabilidad $p$ (percentil).
+- `rnorm(n, mu, sigma)` → simula $n$ valores de la distribución.
+
+# Ejercicio 1: Altura de estudiantes
+
+$X \sim N(170, 8^2)$
+
+```{r ej1}
+mu <- 170; sigma <- 8
+alturas <- rnorm(500, mu, sigma)                      # 1. simulación
+
+c(media = mean(alturas), mediana = median(alturas), sd = sd(alturas))   # 2.
+
+1 - pnorm(180, mu, sigma)                             # 3. teórico
+mean(alturas > 180)                                   #    en la muestra
+
+qnorm(0.25, mu, sigma)                                # 4. percentil 25
+
+ggplot(data.frame(x = alturas), aes(x)) +             # 5.
+  geom_histogram(aes(y = after_stat(density)), bins = 30,
+                 fill = "steelblue", color = "white", alpha = 0.7) +
+  stat_function(fun = dnorm, args = list(mean = mu, sd = sigma),
+                color = "red", linewidth = 1) +
+  labs(title = "Alturas simuladas vs. densidad teórica",
+       x = "Altura (cm)", y = "Densidad") +
+  theme_minimal()
+```
+
+**Respuestas e interpretación**
+
+- **2.** La media y la mediana muestrales quedan muy cerca de 170 y la desviación estándar cerca de 8: en una normal, media y mediana coinciden porque la curva es simétrica.
+- **3.** $P(X>180)=1-\Phi\left(\frac{180-170}{8}\right)=1-\Phi(1.25)\approx 0.1056$. Es decir, **≈ 10.56 %** de los estudiantes mide más de 180 cm (1.25 desviaciones estándar por encima del promedio).
+- **4.** El percentil 25 es $170 + (-0.6745)(8) \approx$ **164.60 cm**: el 25 % de los estudiantes mide menos que eso.
+- **5.** El histograma sigue de cerca la curva roja; con más datos el ajuste mejoraría.
+
+---
+
+# Ejercicio 2: Control de temperatura industrial
+
+$X \sim N(350, 5^2)$, especificación: $[340, 360]$.
+
+```{r ej2}
+mu <- 350; sigma <- 5; li <- 340; ls <- 360
+temp <- rnorm(1000, mu, sigma)                        # 1.
+
+# 2. Fuera de especificación
+fuera_teo <- pnorm(li, mu, sigma) + (1 - pnorm(ls, mu, sigma))
+fuera_teo
+mean(temp < li | temp > ls)                           # en la simulación
+
+# 3. Proceso descentrado a mu = 355
+mu2 <- 355
+fuera_355 <- pnorm(li, mu2, sigma) + (1 - pnorm(ls, mu2, sigma))
+c(izquierda = pnorm(li, mu2, sigma), derecha = 1 - pnorm(ls, mu2, sigma),
+  total = fuera_355)
+
+# 4. sigma para 99.9 % dentro de especificación:
+#    P(|X - 350| <= 10) = 0.999  ->  10/sigma = z_{0.9995}
+z <- qnorm(1 - 0.001/2)
+sigma_necesaria <- 10 / z
+c(z = z, sigma = sigma_necesaria)
+```
+
+**Respuestas e interpretación**
+
+- **2.** Los límites están a $\pm 2\sigma$ de la media, así que queda fuera **≈ 4.55 %** del tiempo (es la regla empírica: 95.45 % dentro de 2σ).
+- **3.** Al correr la media a 355 °C, el límite superior (360) queda a solo 1σ de la media. Fuera de especificación pasa a **≈ 16.0 %**, casi todo por el lado derecho (≈ 15.87 %). La variabilidad no cambió, pero **la calidad empeora fuertemente** porque el proceso ya no está centrado en el objetivo. Moraleja: centrar el proceso importa tanto como reducir la dispersión.
+- **4.** Se necesita $\sigma \approx$ **3.04 °C** (con $z \approx 3.29$), es decir, reducir la dispersión de 5 a ~3 °C.
+
+---
+
+# Ejercicio 3: Ventas mensuales
+
+$X \sim N(50000,\ 12000^2)$ pesos.
+
+```{r ej3}
+mu <- 50000; sigma <- 12000
+ventas <- rnorm(24, mu, sigma)                        # 1.
+round(ventas)
+
+1 - pnorm(60000, mu, sigma)                           # 2.
+
+p_bajo <- pnorm(30000, mu, sigma)                     # 3.
+c(probabilidad = p_bajo, meses_esperados = 24 * p_bajo)
+
+q <- qnorm(c(0.25, 0.75), mu, sigma)                  # 4.
+c(Q1 = q[1], Q3 = q[2], RIC = diff(q))
+
+1 - pnorm(45000, mu, sigma)                           # 5.
+```
+
+**Respuestas e interpretación**
+
+- **2.** $P(X>60000)=1-\Phi(0.833)\approx$ **0.2023** (≈ 20.2 %): una de cada cinco veces se superan los 60 mil.
+- **3.** $P(X<30000)=\Phi(-1.667)\approx 0.0478$. En 24 meses se esperan $24 \times 0.0478 \approx$ **1.15 meses**, o sea, aproximadamente **1 mes**.
+- **4.** $Q_1\approx 41{,}906$ y $Q_3\approx 58{,}094$, por lo que el **RIC ≈ \$16,188** (equivale a $1.349\sigma$). La mitad central de los meses tiene ventas entre esos dos valores.
+- **5.** $P(X>45000)=1-\Phi(-0.4167)\approx$ **0.6615**: la meta se cumple en **≈ 66 %** de los meses (unos 16 de 24).
+
+---
+
+# Ejercicio 4: Vida útil de baterías
+
+$X \sim N(1200,\ 150^2)$ horas.
+
+```{r ej4}
+mu <- 1200; sigma <- 150
+vida <- rnorm(800, mu, sigma)                         # 1.
+
+qnorm(0.05, mu, sigma)                                # 2. garantía (percentil 5)
+
+p_falla <- pnorm(900, mu, sigma)                      # 3.
+c(probabilidad = p_falla, fallas_esperadas = 10000 * p_falla)
+
+c(media_sim = mean(vida), media_teo = mu,             # 4.
+  mediana_sim = median(vida), mediana_teo = mu)
+
+qnorm(0.10, mu, sigma)                                # 5.
+```
+
+**Respuestas e interpretación**
+
+- **2.** Una garantía que cubra al 95 % de las baterías es aquella que solo el 5 % no alcanza a cumplir, es decir, el percentil 5: **≈ 953.3 horas**. Si se garantiza esa duración, solo ~5 % de las baterías fallará antes.
+- **3.** $P(X<900)=\Phi(-2)\approx 0.02275$, así que se esperan **≈ 227.5 ≈ 228 baterías** de las 10,000 que fallen antes de 900 horas.
+- **4.** Teóricamente media = mediana = 1200 (simetría). En la simulación difieren apenas unas horas por azar muestral.
+- **5.** El percentil 10 es **≈ 1007.8 horas**: el 10 % de las baterías dura menos que eso.
+
+---
+
+# Ejercicio 5: Errores de medición
+
+**Nota:** el enunciado dice $N(0, 2.5^5)$, que parece una errata de $N(0, 2.5^2)$ (en el resto de la tarea el segundo parámetro es la varianza escrita como cuadrado). Se resuelve con $\sigma = 2.5$. Si tu profesor quiso otra cosa, solo cambia `sigma`.
+
+```{r ej5}
+mu <- 0; sigma <- 2.5
+err <- rnorm(1000, mu, sigma)                         # 1.
+
+pnorm(5, mu, sigma) - pnorm(-5, mu, sigma)            # 2.
+2 * (1 - pnorm(6, mu, sigma))                         # 3. P(|E| > 6)
+pnorm(3, mu, sigma) - pnorm(-3, mu, sigma)            # 4. P(|E| <= 3)
+
+# 5. Simetría
+pnorm(-2, mu, sigma); 1 - pnorm(2, mu, sigma)         # P(E<-a) = P(E>a)
+c(media = mean(err), mediana = median(err), asimetria = moments::skewness(err))
+
+ggplot(data.frame(x = err), aes(x)) +
+  geom_histogram(aes(y = after_stat(density)), bins = 30,
+                 fill = "steelblue", color = "white", alpha = 0.7) +
+  stat_function(fun = dnorm, args = list(mean = mu, sd = sigma),
+                color = "red", linewidth = 1) +
+  geom_vline(xintercept = 0, linetype = "dashed") +
+  labs(title = "Errores de medición", x = "Error", y = "Densidad") +
+  theme_minimal()
+```
+
+**Respuestas e interpretación**
+
+- **2.** $\pm 5$ equivale a $\pm 2\sigma$: **≈ 95.45 %** de los errores.
+- **3.** $P(|E|>6)=2[1-\Phi(2.4)]\approx$ **0.0164** (≈ 1.64 %): errores tan grandes son raros.
+- **4.** $P(|E|\le 3)=2\Phi(1.2)-1\approx$ **0.7699**: cerca de **77 %** de las mediciones son "precisas".
+- **5.** La media y la mediana muestrales están cerca de 0, la asimetría es casi 0 y $P(E<-a)=P(E>a)$: la distribución es simétrica alrededor de 0.
+
+---
+
+# Ejercicio 6: Puntuaciones de examen
+
+Grupo A: $N(75, 10^2)$; Grupo B: $N(82, 8^2)$.
+
+```{r ej6}
+A <- rnorm(200, 75, 10); B <- rnorm(200, 82, 8)       # 1.
+
+1 - pnorm(82, 75, 10)                                 # 2. P(A > media de B)
+mean(A > 82)                                          #    en la simulación
+
+pnorm(70, 82, 8)                                      # 3. P(B < 70)
+
+datos <- data.frame(puntaje = c(A, B),                # 4.
+                    grupo = rep(c("A", "B"), each = 200))
+ggplot(datos, aes(puntaje, fill = grupo)) +
+  geom_histogram(aes(y = after_stat(density)), bins = 25,
+                 alpha = 0.5, position = "identity", color = "white") +
+  stat_function(fun = dnorm, args = list(mean = 75, sd = 10), color = "red") +
+  stat_function(fun = dnorm, args = list(mean = 82, sd = 8), color = "blue") +
+  labs(title = "Comparación de grupos", x = "Puntuación", y = "Densidad") +
+  theme_minimal()
+
+c(A = qnorm(0.90, 75, 10), B = qnorm(0.90, 82, 8))    # 5. percentil 90
+```
+
+**Respuestas e interpretación**
+
+- **2.** $P(X_A>82)=1-\Phi(0.7)\approx$ **0.242**: casi **24 %** de los alumnos del Grupo A supera el promedio del Grupo B.
+- **3.** $P(X_B<70)=\Phi(-1.5)\approx$ **0.0668** (≈ 6.7 %).
+- **4.** La curva del Grupo B está desplazada a la derecha (mejor promedio) y es más angosta (menor dispersión, σ = 8 vs. 10): el Grupo B rinde mejor y es más homogéneo.
+- **5.** El 10 % superior comienza en **≈ 87.8 puntos** en el Grupo A y en **≈ 92.3 puntos** en el Grupo B.
